@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>2D Explosion Simulator + Smoke & Shockwave (JS)</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// 1. 衝撃波リング
+class Shockwave {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.radius = 5;
+    this.maxRadius = 180;
+    this.alpha = 0.9;
+    this.lineWidth = 12;
+  }
+  update() {
+    this.radius += (this.maxRadius - this.radius) * 0.15; // 急拡大して減速
+    this.alpha -= 0.045;
+    this.lineWidth *= 0.92;
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, this.alpha);
+    ctx.strokeStyle = '#ffddaa';
+    ctx.lineWidth = Math.max(1, this.lineWidth);
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// 2. 煙パーティクル
+class Smoke {
+  constructor(x, y) {
+    this.x = x + (Math.random() - 0.5) * 20;
+    this.y = y + (Math.random() - 0.5) * 20;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 3 + 0.5;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.size = Math.random() * 12 + 10;
+    this.alpha = 0.5;
+    this.decay = Math.random() * 0.008 + 0.006; // 炎より長く残る
+    const gray = Math.floor(Math.random() * 50 + 60);
+    this.color = `rgb(${gray}, ${gray}, ${gray})`;
+  }
+  update() {
+    this.vx *= 0.95;
+    this.vy *= 0.95;
+    this.vy -= 0.03; // 熱による上昇気流
+    this.x += this.vx;
+    this.y += this.vy;
+    this.size += 0.35; // 拡散して大きくなる
+    this.alpha -= this.decay;
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, this.alpha);
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// 3. 火花パーティクル
+class Spark {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 9 + 2;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.alpha = 1.0;
+    this.decay = Math.random() * 0.02 + 0.015;
+    this.size = Math.random() * 4 + 2;
+    this.hue = Math.floor(Math.random() * 50);
+  }
+  update() {
+    this.vx *= 0.96;
+    this.vy *= 0.96;
+    this.vy += 0.15;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.alpha -= this.decay;
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, this.alpha);
+    ctx.fillStyle = `hsl(${this.hue}, 100%, 55%)`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+let shockwaves = [];
+let smokes = [];
+let sparks = [];
+
+function createExplosion(x, y) {
+  shockwaves.push(new Shockwave(x, y));
+  for (let i = 0; i < 45; i++) smokes.push(new Smoke(x, y));
+  for (let i = 0; i < 110; i++) sparks.push(new Spark(x, y));
+}
+
+window.addEventListener('pointerdown', (e) => createExplosion(e.clientX, e.clientY));
+
+function loop() {
+  ctx.fillStyle = 'rgba(17, 17, 17, 0.3)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 通常合成で「煙」を奥に描画
+  ctx.globalCompositeOperation = 'source-over';
+  smokes = smokes.filter(s => s.alpha > 0);
+  for (const s of smokes) { s.update(); s.draw(); }
+
+  // 加算合成で「衝撃波」と「火花」を明るく手前に描画
+  ctx.globalCompositeOperation = 'lighter';
+  shockwaves = shockwaves.filter(w => w.alpha > 0);
+  for (const w of shockwaves) { w.update(); w.draw(); }
+
+  sparks = sparks.filter(p => p.alpha > 0);
+  for (const p of sparks) { p.update(); p.draw(); }
+
+  requestAnimationFrame(loop);
+}
+
+createExplosion(canvas.width / 2, canvas.height / 2);
+loop();
+</script>
+</body>
+</html>
